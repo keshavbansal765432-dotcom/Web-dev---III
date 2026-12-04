@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secure Connect Chat</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    input, button { padding: .5rem; margin: .2rem 0; }
+    #log { border: 1px solid #ccc; height: 260px; overflow-y: auto; padding: .5rem; margin: .5rem 0; background: #fafafa; }
+    .sys { color: #888; font-style: italic; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h2>Secure Connect &mdash; Chat</h2>
+
+  <section id="auth">
+    <input id="email" placeholder="email" /> <input id="password" type="password" placeholder="password" />
+    <button id="login">Login</button>
+    <button id="signup">Sign up</button>
+    <div><input id="username" placeholder="username (for sign up)" /></div>
+    <p id="status"></p>
+  </section>
+
+  <section id="chat" class="hidden">
+    <div id="log"></div>
+    <input id="msg" placeholder="Type a message" size="40" /> <button id="send">Send</button>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+    const add = (text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; $('log').appendChild(d); $('log').scrollTop = 1e9; };
+
+    $('signup').onclick = async () => {
+      const r = await post('/api/auth/signup', { username: $('username').value, email: $('email').value, password: $('password').value });
+      $('status').textContent = r.message;
+    };
+
+    $('login').onclick = async () => {
+      const r = await post('/api/auth/login', { email: $('email').value, password: $('password').value });
+      if (!r.token) { $('status').textContent = r.message; return; }
+      $('auth').classList.add('hidden'); $('chat').classList.remove('hidden');
+      const socket = io({ auth: { token: r.token } });
+      socket.on('history', (list) => list.forEach(m => add(`${m.username}: ${m.text}`)));
+      socket.on('chat_message', (m) => add(`${m.username}: ${m.text}`));
+      socket.on('system', (m) => add(m.text, 'sys'));
+      socket.on('connect_error', (e) => add(e.message, 'sys'));
+      const send = () => { if ($('msg').value) { socket.emit('chat_message', { room: 'general', text: $('msg').value }); $('msg').value = ''; } };
+      $('send').onclick = send;
+      $('msg').onkeydown = (e) => { if (e.key === 'Enter') send(); };
+    };
+  </script>
+</body>
+</html>
